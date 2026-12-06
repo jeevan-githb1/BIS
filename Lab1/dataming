@@ -1,0 +1,177 @@
+
+import numpy as np
+
+from sklearn.datasets import load_wine
+from sklearn.model_selection import train_test_split, cross_val_score, StratifiedKFold
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score
+
+print("GENETIC ALGORITHM FOR DATA MINING")
+print("Application: Feature Selection\n")
+
+# Load dataset
+data = load_wine()
+X = data.data
+y = data.target
+feature_names = data.feature_names
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+num_features = X_train.shape[1]
+
+# GA parameters
+population_size = 20
+generations = 20
+mutation_rate = 0.05
+crossover_rate = 0.8
+tournament_size = 3
+
+np.random.seed(42)
+rng = np.random.default_rng(42)
+
+# Classification model
+model = Pipeline([
+    ("scaler", StandardScaler()),
+    ("classifier", LogisticRegression(max_iter=2000))
+])
+
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+# Initialize population
+def initialize_population():
+    population = np.random.randint(
+        0, 2, (population_size, num_features)
+    )
+
+    for chromosome in population:
+        if np.sum(chromosome) == 0:
+            chromosome[np.random.randint(num_features)] = 1
+
+    return population
+
+# Fitness function
+def fitness_function(chromosome):
+    selected = np.where(chromosome == 1)[0]
+
+    if len(selected) == 0:
+        return 0
+
+    scores = cross_val_score(
+        model,
+        X_train[:, selected],
+        y_train,
+        cv=cv,
+        scoring="accuracy"
+    )
+
+    accuracy = scores.mean()
+    penalty = 0.01 * (len(selected) / num_features)
+
+    return accuracy - penalty
+
+# Tournament selection
+def select_parent(population, fitnesses):
+    indices = rng.choice(
+        len(population), tournament_size, replace=False
+    )
+
+    best_index = indices[np.argmax(fitnesses[indices])]
+    return population[best_index].copy()
+
+# Crossover
+def crossover(parent1, parent2):
+    if rng.random() < crossover_rate:
+        mask = rng.random(num_features) < 0.5
+
+        child1 = np.where(mask, parent1, parent2)
+        child2 = np.where(mask, parent2, parent1)
+
+        return child1, child2
+
+    return parent1.copy(), parent2.copy()
+
+# Mutation
+def mutate(chromosome):
+    for i in range(num_features):
+        if rng.random() < mutation_rate:
+            chromosome[i] = 1 - chromosome[i]
+
+    if np.sum(chromosome) == 0:
+        chromosome[rng.integers(num_features)] = 1
+
+    return chromosome
+
+# Run Genetic Algorithm
+population = initialize_population()
+
+best_chromosome = None
+best_fitness = -1
+
+for generation in range(generations):
+
+    fitnesses = np.array([
+        fitness_function(chromosome)
+        for chromosome in population
+    ])
+
+    best_index = np.argmax(fitnesses)
+
+    if fitnesses[best_index] > best_fitness:
+        best_fitness = fitnesses[best_index]
+        best_chromosome = population[best_index].copy()
+
+    # Elitism
+    next_generation = [best_chromosome.copy()]
+
+    while len(next_generation) < population_size:
+
+        parent1 = select_parent(population, fitnesses)
+        parent2 = select_parent(population, fitnesses)
+
+        child1, child2 = crossover(parent1, parent2)
+
+        child1 = mutate(child1)
+        child2 = mutate(child2)
+
+        next_generation.append(child1)
+
+        if len(next_generation) < population_size:
+            next_generation.append(child2)
+
+    population = np.array(next_generation)
+
+    if (generation + 1) % 5 == 0:
+        print(
+            f"Generation {generation + 1}: "
+            f"Best Fitness = {best_fitness:.4f}"
+        )
+
+# Final results
+selected_indices = np.where(best_chromosome == 1)[0]
+
+selected_features = [
+    feature_names[i] for i in selected_indices
+]
+
+model.fit(X_train[:, selected_indices], y_train)
+
+predictions = model.predict(X_test[:, selected_indices])
+
+test_accuracy = accuracy_score(y_test, predictions)
+
+print("\n----- FINAL RESULTS -----")
+print("Total Features:", num_features)
+print("Selected Features:", len(selected_features))
+
+print("\nOptimal Feature Subset:")
+
+for feature in selected_features:
+    print(feature)
+
+print("\nBest Fitness Value:", round(best_fitness, 4))
+print("Classification Accuracy:",
+      round(test_accuracy * 100, 2), "%")
