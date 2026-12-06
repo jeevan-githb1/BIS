@@ -1,0 +1,126 @@
+
+import numpy as np
+
+# CPU Task Scheduling using Particle Swarm Optimization
+
+# Task execution times (in milliseconds)
+tasks = np.array([8, 6, 7, 5, 9, 4, 6, 3, 8, 5])
+
+# Number of available processors
+num_processors = 3
+
+# PSO parameters
+num_particles = 30
+max_iterations = 100
+w = 0.7
+c1 = 1.5
+c2 = 1.5
+
+# Initialize random number generator
+np.random.seed(42)
+
+num_tasks = len(tasks)
+
+# Initialize particle positions and velocities
+positions = np.random.uniform(
+    0, num_processors, (num_particles, num_tasks)
+)
+
+velocities = np.random.uniform(
+    -1, 1, (num_particles, num_tasks)
+)
+
+# Convert continuous particle positions into processor assignments
+def get_assignment(position):
+    return np.clip(
+        np.floor(position).astype(int),
+        0,
+        num_processors - 1
+    )
+
+# Objective function: minimize maximum processor workload
+def objective(position):
+    assignment = get_assignment(position)
+
+    workloads = np.zeros(num_processors)
+
+    for i in range(num_tasks):
+        workloads[assignment[i]] += tasks[i]
+
+    return np.max(workloads)
+
+# Initialize personal best positions
+pbest_positions = positions.copy()
+pbest_scores = np.array([
+    objective(position) for position in positions
+])
+
+# Initialize global best position
+gbest_index = np.argmin(pbest_scores)
+gbest_position = pbest_positions[gbest_index].copy()
+gbest_score = pbest_scores[gbest_index]
+
+# PSO optimization loop
+for iteration in range(max_iterations):
+
+    for i in range(num_particles):
+
+        r1 = np.random.random(num_tasks)
+        r2 = np.random.random(num_tasks)
+
+        # Update velocity
+        velocities[i] = (
+            w * velocities[i]
+            + c1 * r1 * (pbest_positions[i] - positions[i])
+            + c2 * r2 * (gbest_position - positions[i])
+        )
+
+        # Update position
+        positions[i] += velocities[i]
+
+        # Keep positions within valid processor range
+        positions[i] = np.clip(
+            positions[i],
+            0,
+            num_processors - 0.0001
+        )
+
+        # Evaluate fitness
+        score = objective(positions[i])
+
+        # Update personal best
+        if score < pbest_scores[i]:
+            pbest_scores[i] = score
+            pbest_positions[i] = positions[i].copy()
+
+        # Update global best
+        if score < gbest_score:
+            gbest_score = score
+            gbest_position = positions[i].copy()
+
+# Get final task assignment
+best_assignment = get_assignment(gbest_position)
+
+# Calculate processor workloads
+final_workloads = np.zeros(num_processors)
+
+print("CPU TASK SCHEDULING USING PSO\n")
+
+for i in range(num_tasks):
+    final_workloads[best_assignment[i]] += tasks[i]
+
+# Display task allocation
+for processor in range(num_processors):
+
+    assigned_tasks = [
+        f"T{i + 1}"
+        for i in range(num_tasks)
+        if best_assignment[i] == processor
+    ]
+
+    print(f"Processor {processor + 1}:")
+    print("Assigned Tasks:", assigned_tasks)
+    print("Total Workload:", final_workloads[processor], "ms")
+    print()
+
+print("Optimal Makespan:", gbest_score, "ms")
