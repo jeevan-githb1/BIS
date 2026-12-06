@@ -1,0 +1,196 @@
+
+import numpy as np
+import math
+
+# Student Exam Timetable Scheduling using Cuckoo Search
+
+np.random.seed(42)
+
+# Examinations and students enrolled in each examination
+exams = {
+    "Maths": {1, 2, 3, 4},
+    "Physics": {2, 3, 5},
+    "Chemistry": {1, 4, 6},
+    "Computer Science": {1, 2, 5, 6},
+    "Electronics": {3, 4, 5},
+    "English": {1, 3, 6},
+    "Data Structures": {2, 4, 6},
+    "Statistics": {1, 5}
+}
+
+exam_names = list(exams.keys())
+num_exams = len(exam_names)
+
+# Scheduling parameters
+num_slots = 5
+num_nests = 25
+max_iterations = 100
+pa = 0.25
+beta = 1.5
+
+# Decode a nest into an examination timetable
+def create_schedule(position):
+    order = np.argsort(position)
+    schedule = {}
+    slot_load = [0] * num_slots
+
+    for exam_index in order:
+        exam = exam_names[exam_index]
+        students = exams[exam]
+
+        best_slot = None
+        minimum_load = float("inf")
+
+        for slot in range(num_slots):
+            conflict = False
+
+            for scheduled_exam, assigned_slot in schedule.items():
+                if assigned_slot == slot:
+                    if students.intersection(exams[scheduled_exam]):
+                        conflict = True
+                        break
+
+            if not conflict and slot_load[slot] < minimum_load:
+                minimum_load = slot_load[slot]
+                best_slot = slot
+
+        if best_slot is None:
+            # Assign to the slot with the fewest conflicts
+            conflict_counts = []
+
+            for slot in range(num_slots):
+                conflicts = sum(
+                    1 for scheduled_exam, assigned_slot in schedule.items()
+                    if assigned_slot == slot
+                    and students.intersection(exams[scheduled_exam])
+                )
+                conflict_counts.append(conflicts)
+
+            best_slot = int(np.argmin(conflict_counts))
+
+        schedule[exam] = best_slot
+        slot_load[best_slot] += 1
+
+    return schedule
+
+# Fitness function
+def fitness(position):
+    schedule = create_schedule(position)
+
+    conflicts = 0
+
+    for i in range(num_exams):
+        for j in range(i + 1, num_exams):
+            exam1 = exam_names[i]
+            exam2 = exam_names[j]
+
+            if schedule[exam1] == schedule[exam2]:
+                if exams[exam1].intersection(exams[exam2]):
+                    conflicts += 1
+
+    used_slots = len(set(schedule.values()))
+
+    slot_load = [
+        sum(1 for slot in schedule.values() if slot == s)
+        for s in range(num_slots)
+    ]
+
+    imbalance = np.std(slot_load)
+
+    return conflicts * 1000 + used_slots * 10 + imbalance
+
+# Calculate Levy flight step
+def levy_flight():
+    sigma = (
+        math.gamma(1 + beta) * np.sin(np.pi * beta / 2)
+        / (
+            math.gamma((1 + beta) / 2)
+            * beta
+            * 2 ** ((beta - 1) / 2)
+        )
+    ) ** (1 / beta)
+
+    u = np.random.normal(0, sigma, num_exams)
+    v = np.random.normal(0, 1, num_exams)
+
+    return u / (np.abs(v) ** (1 / beta) + 1e-10)
+
+# Initialize nests
+nests = np.random.uniform(0, 1, (num_nests, num_exams))
+
+# Evaluate initial nests
+scores = np.array([fitness(nest) for nest in nests])
+
+best_index = np.argmin(scores)
+best_nest = nests[best_index].copy()
+best_score = scores[best_index]
+
+# Cuckoo Search optimization
+for iteration in range(max_iterations):
+
+    for i in range(num_nests):
+
+        # Generate a new solution using Levy flight
+        step = levy_flight()
+        new_nest = nests[i] + 0.01 * step * (
+            nests[i] - best_nest
+        )
+
+        new_nest = np.clip(new_nest, 0, 1)
+
+        new_score = fitness(new_nest)
+
+        # Replace a randomly selected nest if better
+        j = np.random.randint(num_nests)
+
+        if new_score < scores[j]:
+            nests[j] = new_nest.copy()
+            scores[j] = new_score
+
+    # Abandon a fraction of poor nests
+    abandon_count = int(pa * num_nests)
+    worst_indices = np.argsort(scores)[-abandon_count:]
+
+    for index in worst_indices:
+        nests[index] = np.random.uniform(0, 1, num_exams)
+        scores[index] = fitness(nests[index])
+
+    # Update the best solution
+    best_index = np.argmin(scores)
+
+    if scores[best_index] < best_score:
+        best_score = scores[best_index]
+        best_nest = nests[best_index].copy()
+
+# Generate final timetable
+best_schedule = create_schedule(best_nest)
+
+# Display timetable
+print("STUDENT EXAM TIMETABLE USING CUCKOO SEARCH\n")
+
+for slot in range(num_slots):
+    assigned_exams = [
+        exam for exam, assigned_slot in best_schedule.items()
+        if assigned_slot == slot
+    ]
+
+    if assigned_exams:
+        print(f"Time Slot {slot + 1}:")
+        for exam in assigned_exams:
+            print(" ", exam)
+        print()
+
+# Check for examination clashes
+total_conflicts = 0
+
+for i in range(num_exams):
+    for j in range(i + 1, num_exams):
+        exam1 = exam_names[i]
+        exam2 = exam_names[j]
+
+        if best_schedule[exam1] == best_schedule[exam2]:
+            if exams[exam1].intersection(exams[exam2]):
+                total_conflicts += 1
+
+print("Total Examination Clashes:", total_conflicts)
+print("Fitness Value:", round(best_score, 2))
