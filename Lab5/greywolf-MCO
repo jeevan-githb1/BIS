@@ -1,0 +1,104 @@
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Manufacturing Cost Optimization using GWO
+
+def manufacturing_cost(x):
+    production_cost = 5 * x**2 - 50 * x + 200
+    operational_cost = 100
+    return production_cost + operational_cost
+
+
+# GWO Parameters
+num_wolves = 30
+max_iterations = 100
+lower_bound = 0
+upper_bound = 20
+
+# Initialize wolf positions
+positions = np.random.uniform(
+    lower_bound, upper_bound, num_wolves
+)
+
+alpha_pos = 0
+beta_pos = 0
+delta_pos = 0
+
+alpha_score = float("inf")
+beta_score = float("inf")
+delta_score = float("inf")
+
+convergence_curve = []
+
+# Grey Wolf Optimization
+for iteration in range(max_iterations):
+
+    for i in range(num_wolves):
+
+        positions[i] = np.clip(
+            positions[i], lower_bound, upper_bound
+        )
+
+        fitness = manufacturing_cost(positions[i])
+
+        if fitness < alpha_score:
+            delta_score = beta_score
+            delta_pos = beta_pos
+
+            beta_score = alpha_score
+            beta_pos = alpha_pos
+
+            alpha_score = fitness
+            alpha_pos = positions[i]
+
+        elif fitness < beta_score:
+            delta_score = beta_score
+            delta_pos = beta_pos
+
+            beta_score = fitness
+            beta_pos = positions[i]
+
+        elif fitness < delta_score:
+            delta_score = fitness
+            delta_pos = positions[i]
+
+    a = 2 - iteration * (2 / max_iterations)
+
+    for i in range(num_wolves):
+
+        r1, r2 = np.random.random(2)
+        A1 = 2 * a * r1 - a
+        C1 = 2 * r2
+        D_alpha = abs(C1 * alpha_pos - positions[i])
+        X1 = alpha_pos - A1 * D_alpha
+
+        r1, r2 = np.random.random(2)
+        A2 = 2 * a * r1 - a
+        C2 = 2 * r2
+        D_beta = abs(C2 * beta_pos - positions[i])
+        X2 = beta_pos - A2 * D_beta
+
+        r1, r2 = np.random.random(2)
+        A3 = 2 * a * r1 - a
+        C3 = 2 * r2
+        D_delta = abs(C3 * delta_pos - positions[i])
+        X3 = delta_pos - A3 * D_delta
+
+        positions[i] = (X1 + X2 + X3) / 3
+
+    convergence_curve.append(alpha_score)
+
+# Final Results
+print("Manufacturing Cost Optimization using GWO")
+print("Optimal Production Quantity:", round(alpha_pos, 4))
+print("Minimum Manufacturing Cost:", round(alpha_score, 4))
+
+# Convergence Graph
+plt.figure(figsize=(8, 5))
+plt.plot(convergence_curve, linewidth=2)
+plt.xlabel("GWO Convergence Curve (Iterations)")
+plt.ylabel("Best Manufacturing Cost")
+plt.title("GWO Convergence Curve")
+plt.grid(True)
+plt.show()
