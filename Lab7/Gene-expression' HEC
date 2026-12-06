@@ -1,0 +1,205 @@
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Optimizing Household Electricity Consumption
+# using Gene Expression Algorithm
+
+np.random.seed(42)
+
+# Household appliances and power ratings (Watts)
+appliances = [
+    "Air Conditioner",
+    "Refrigerator",
+    "Washing Machine",
+    "Television",
+    "Water Heater"
+]
+
+power = np.array([1500, 200, 500, 100, 2000])
+
+# Operating hours required for each appliance
+required_hours = np.array([5, 24, 2, 4, 1])
+
+# Electricity tariff per unit (kWh)
+electricity_rate = 8
+
+# GEA Parameters
+population_size = 30
+generations = 100
+chromosome_length = len(appliances)
+
+# Each gene represents the starting hour of an appliance
+# Household schedule: 24 hours
+population = np.random.randint(
+    0, 24, (population_size, chromosome_length)
+)
+
+# Fitness function
+def calculate_fitness(chromosome):
+
+    total_energy = 0
+
+    for i in range(chromosome_length):
+
+        start_hour = chromosome[i]
+        hours = required_hours[i]
+
+        # Energy consumption in kWh
+        energy = (power[i] * hours) / 1000
+        total_energy += energy
+
+    # Cost of electricity
+    cost = total_energy * electricity_rate
+
+    # Penalty for simultaneous high-power appliance usage
+    penalty = 0
+
+    for hour in range(24):
+
+        active_power = 0
+
+        for i in range(chromosome_length):
+
+            start = chromosome[i]
+            duration = required_hours[i]
+
+            if (hour - start) % 24 < duration:
+                active_power += power[i]
+
+        if active_power > 3000:
+            penalty += (active_power - 3000) * 0.01
+
+    return cost + penalty
+
+
+# Selection
+def selection(population, fitness_values):
+
+    selected = []
+
+    for _ in range(population_size):
+
+        candidates = np.random.choice(
+            population_size, 3, replace=False
+        )
+
+        winner = candidates[
+            np.argmin(fitness_values[candidates])
+        ]
+
+        selected.append(population[winner].copy())
+
+    return np.array(selected)
+
+
+# Crossover
+def crossover(parent1, parent2):
+
+    point = np.random.randint(1, chromosome_length)
+
+    child = np.concatenate((
+        parent1[:point],
+        parent2[point:]
+    ))
+
+    return child
+
+
+# Mutation
+def mutation(chromosome):
+
+    for i in range(chromosome_length):
+
+        if np.random.rand() < 0.1:
+            chromosome[i] = np.random.randint(0, 24)
+
+    return chromosome
+
+
+# Gene Expression Algorithm
+best_cost_history = []
+
+best_chromosome = None
+best_cost = float("inf")
+
+for generation in range(generations):
+
+    fitness_values = np.array([
+        calculate_fitness(chromosome)
+        for chromosome in population
+    ])
+
+    current_best = np.argmin(fitness_values)
+
+    if fitness_values[current_best] < best_cost:
+
+        best_cost = fitness_values[current_best]
+        best_chromosome = population[current_best].copy()
+
+    best_cost_history.append(best_cost)
+
+    selected_population = selection(
+        population, fitness_values
+    )
+
+    new_population = []
+
+    # Elitism
+    new_population.append(best_chromosome.copy())
+
+    while len(new_population) < population_size:
+
+        p1, p2 = np.random.choice(
+            len(selected_population), 2, replace=False
+        )
+
+        child = crossover(
+            selected_population[p1],
+            selected_population[p2]
+        )
+
+        child = mutation(child)
+
+        new_population.append(child)
+
+    population = np.array(new_population)
+
+
+# Display results
+print("Household Electricity Consumption Optimization using GEA")
+print("\nOptimal Appliance Schedule:")
+
+total_energy = 0
+
+for i in range(chromosome_length):
+
+    energy = (power[i] * required_hours[i]) / 1000
+    total_energy += energy
+
+    print(
+        appliances[i],
+        "- Start Hour:",
+        best_chromosome[i],
+        "| Energy:",
+        round(energy, 2),
+        "kWh"
+    )
+
+print("\nTotal Electricity Consumption:",
+      round(total_energy, 2), "kWh")
+
+print("Minimum Electricity Cost: Rs.",
+      round(total_energy * electricity_rate, 2))
+
+# Convergence graph
+plt.figure(figsize=(8, 5))
+
+plt.plot(best_cost_history, linewidth=2)
+
+plt.xlabel("Generations")
+plt.ylabel("Best Electricity Cost (Rs.)")
+plt.title("GEA Convergence Curve")
+
+plt.grid(True)
+plt.show()
