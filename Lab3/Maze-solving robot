@@ -1,0 +1,190 @@
+
+import numpy as np
+import random
+from collections import deque
+
+# Maze Solving Robot using Ant Colony Optimization
+
+random.seed(42)
+np.random.seed(42)
+
+# 0 = Free path, 1 = Wall
+maze = np.array([
+    [0, 0, 1, 1, 1, 1, 1],
+    [0, 0, 0, 0, 1, 1, 1],
+    [1, 1, 1, 0, 1, 1, 1],
+    [1, 1, 1, 0, 0, 0, 1],
+    [1, 1, 1, 1, 1, 0, 1],
+    [1, 1, 1, 1, 1, 0, 1],
+    [1, 1, 1, 1, 1, 0, 0]
+])
+
+start = (0, 0)
+goal = (6, 6)
+
+# ACO parameters
+num_ants = 30
+max_iterations = 100
+alpha = 1.0
+beta = 3.0
+evaporation_rate = 0.5
+Q = 100
+
+rows, cols = maze.shape
+
+# Generate valid neighboring positions
+def get_neighbors(position):
+    r, c = position
+
+    directions = [
+        (-1, 0),
+        (1, 0),
+        (0, -1),
+        (0, 1)
+    ]
+
+    neighbors = []
+
+    for dr, dc in directions:
+        nr, nc = r + dr, c + dc
+
+        if (
+            0 <= nr < rows
+            and 0 <= nc < cols
+            and maze[nr, nc] == 0
+        ):
+            neighbors.append((nr, nc))
+
+    return neighbors
+
+# Calculate shortest distance to goal using BFS
+def calculate_distances():
+    distances = {goal: 0}
+    queue = deque([goal])
+
+    while queue:
+        current = queue.popleft()
+
+        for neighbor in get_neighbors(current):
+            if neighbor not in distances:
+                distances[neighbor] = distances[current] + 1
+                queue.append(neighbor)
+
+    return distances
+
+distances = calculate_distances()
+
+# Initialize pheromone trails
+pheromone = {}
+
+for r in range(rows):
+    for c in range(cols):
+        if maze[r, c] == 0:
+            current = (r, c)
+
+            for neighbor in get_neighbors(current):
+                edge = tuple(sorted((current, neighbor)))
+                pheromone[edge] = 1.0
+
+# Heuristic information
+def heuristic(position):
+    return 1.0 / (distances.get(position, float("inf")) + 1)
+
+# Construct a path for one ant
+def construct_path():
+    current = start
+    path = [current]
+    visited = {current}
+
+    while current != goal:
+        neighbors = [
+            n for n in get_neighbors(current)
+            if n not in visited and n in distances
+        ]
+
+        if not neighbors:
+            return None
+
+        probabilities = []
+
+        for neighbor in neighbors:
+            edge = tuple(sorted((current, neighbor)))
+
+            probability = (
+                pheromone[edge] ** alpha
+                * heuristic(neighbor) ** beta
+            )
+
+            probabilities.append(probability)
+
+        probabilities = np.array(probabilities)
+        probabilities /= probabilities.sum()
+
+        next_position = random.choices(
+            neighbors,
+            weights=probabilities,
+            k=1
+        )[0]
+
+        path.append(next_position)
+        visited.add(next_position)
+        current = next_position
+
+    return path
+
+# Ant Colony Optimization
+best_path = None
+best_length = float("inf")
+
+for iteration in range(max_iterations):
+
+    all_paths = []
+
+    # Each ant constructs a path
+    for ant in range(num_ants):
+        path = construct_path()
+
+        if path is not None:
+            path_length = len(path) - 1
+            all_paths.append((path, path_length))
+
+            if path_length < best_length:
+                best_length = path_length
+                best_path = path
+
+    # Evaporate pheromone
+    for edge in pheromone:
+        pheromone[edge] *= (1 - evaporation_rate)
+
+    # Deposit pheromone on successful paths
+    for path, length in all_paths:
+        deposit = Q / length
+
+        for i in range(len(path) - 1):
+            edge = tuple(sorted((path[i], path[i + 1])))
+            pheromone[edge] += deposit
+
+# Display results
+print("MAZE SOLVING ROBOT USING ACO\n")
+
+if best_path is not None:
+    print("Starting Position:", start)
+    print("Destination:", goal)
+    print("Optimal Path:", best_path)
+    print("Shortest Path Length:", best_length, "steps")
+
+    # Display maze with the discovered path
+    result = maze.astype(str)
+
+    for r, c in best_path:
+        result[r, c] = "*"
+
+    result[start] = "S"
+    result[goal] = "E"
+
+    print("\nMaze Solution:")
+    for row in result:
+        print(" ".join(row))
+
+else:
+    print("No valid path found.")
